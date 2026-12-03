@@ -3,7 +3,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from wravtex import container
+from wravtex import container, state
 from wravtex.config import Config, Profile
 from wravtex.errors import WravtexError
 
@@ -14,40 +14,36 @@ class BuildError(WravtexError):
 
 def build(config: Config, profile: Profile, output: Path | None) -> Path:
     image = config.image("texlive")
+    state.ensure_state_dir(config.root)
     mirror_source_directories(profile)
-    outdir = container.container_path(config.root, profile.out)
+    outdir = container.container_path(config.root, profile.build)
     status = container.run(
         config.root, image, profile.dir, ["latexmk", f"-outdir={outdir}", profile.main]
     )
-    log = profile.out / Path(profile.main).with_suffix(".log").name
+    log = profile.build / Path(profile.main).with_suffix(".log").name
     if status:
         raise BuildError(f"latexmk が終了コード {status} で失敗しました。ログ: {log}")
-    pdf = profile.out / profile.pdf_name
+    pdf = profile.build / profile.pdf_name
     if not pdf.is_file():
         raise BuildError(
             f"latexmk は成功しましたが、PDF {pdf} が出力されていません。"
             "原稿ディレクトリの .latexmkrc で $pdf_mode を指定してください"
         )
-    if output is None:
-        return pdf
-    replace_atomically(pdf, output)
-    return output
+    dest = output if output is not None else profile.out / profile.pdf_name
+    replace_atomically(pdf, dest)
+    return dest
 
 
 def mirror_source_directories(profile: Profile) -> None:
     # \include{sub/file} は出力先の sub/file.aux に書き込むが、TeX は出力先の
     # サブディレクトリを作成しないため、原稿ディレクトリと同じ構成を先に作る
-    profile.out.mkdir(parents=True, exist_ok=True)
+    profile.build.mkdir(parents=True, exist_ok=True)
     for current, subdirs, files in os.walk(profile.dir):
         directory = Path(current)
-        subdirs[:] = [
-            name
-            for name in subdirs
-            if not name.startswith(".") and directory / name != profile.out
-        ]
+        subdirs[:] = [name for name in subdirs if not name.startswith(".")]
         if any(name.endswith(".tex") for name in files):
             relative = directory.relative_to(profile.dir)
-            (profile.out / relative).mkdir(parents=True, exist_ok=True)
+            (profile.build / relative).mkdir(parents=True, exist_ok=True)
 
 
 def replace_atomically(src: Path, dest: Path) -> None:
