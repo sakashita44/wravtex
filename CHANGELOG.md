@@ -6,6 +6,6 @@
 
 ### Added
 
-- 作業ツリーの原稿を `wravtex.toml` に記録した TeX Live のイメージで組版する `wravtex build` を追加した
+- `wravtex.toml` に記録された TeX Live のイメージを用いて、作業ツリーの原稿を組版する `wravtex build` を追加した
 - すぐに組版できるプロジェクトの雛形を出力する `wravtex init` を追加した
 - 中間ファイルとフォントキャッシュを削除する `wravtex clean` を追加した
