@@ -24,8 +24,9 @@ wravtex 自体を開発する場合は、[開発環境のセットアップ](#�
 
 1. 論文リポジトリを uv の管理下に置く（`pyproject.toml` がない場合）
 1. wravtex を開発用の依存に追加する
-1. `wravtex.toml` を作成する
-1. 原稿ディレクトリに `.latexmkrc` を作成する
+1. プロジェクトの雛形を出力する（新しく原稿を書き始める場合）
+
+既存の原稿に wravtex を導入する場合は、3 番目の手順の代わりに、[プロジェクトの設定](#プロジェクトの設定)に従って `wravtex.toml` と `.latexmkrc` を作成する。
 
 ### 論文リポジトリを uv の管理下に置く
 
@@ -51,6 +52,35 @@ uv run wravtex --help
 
 ※ uv が作成する `.venv` は、Git の管理から除外することが推奨される。
 
+### プロジェクトの雛形を出力する
+
+論文リポジトリのルートで次のコマンドを実行すると、すぐに組版できる最小の構成が出力される。
+
+```bash
+uv run wravtex init
+```
+
+出力されるファイルは次のとおり。
+
+- `wravtex.toml`: TeX Live のイメージと、プロファイル `paper` を定義する
+- `paper/main.tex`、`paper/refs.bib`: 文献を 1 件引用するサンプル原稿
+- `paper/.latexmkrc`: 選択したエンジンで組版する latexmk の設定
+- `.gitattributes`: `.tex` などの改行コードを LF にそろえる設定
+
+`--engine` には、サンプル原稿の組版に用いるエンジンを `lualatex`（LuaLaTeX と biber、既定）、`pdflatex`（pdfLaTeX と BibTeX）、`uplatex`（upLaTeX と upBibTeX）から指定する。
+
+TeX Live のイメージは、`texlive/texlive:latest` のその時点のダイジェストで記録される。ダイジェストを取得できない場合は警告が表示され、wravtex に組み込まれた既定のイメージ（TeX Live 2025）が記録される。記録するイメージを指定する場合は、`--image` にダイジェストを含む参照を指定する。
+
+`.gitattributes` 以外の出力ファイルが 1 つでもすでにある場合、`init` は何も書き込まずに、該当するファイルを表示して終了する。`.gitattributes` がすでにある場合は変更されず、追記を推奨する行が表示される。
+
+出力した直後に、次のコマンドでサンプル原稿を組版できる（[原稿の組版方法](#原稿の組版方法)を参照のこと）。
+
+```bash
+uv run wravtex build paper
+```
+
+## プロジェクトの設定
+
 ### `wravtex.toml` を作成する
 
 wravtex は TeX Live のコンテナで組版する。コンテナ内の TeX からは、コンテナにマウントされたファイルしか参照できない。そのため、組版に用いるファイル（`.tex`、`.latexmkrc`、クラスファイル、文献ファイル、図版など）は、すべてマウントの範囲に含める必要がある。
@@ -66,7 +96,7 @@ texlive = "texlive/texlive:latest@sha256:<64 桁の 16 進数>"
 [profiles.paper]
 dir = "paper"
 main = "paper/main.tex"
-out = "out/paper"
+out = "out"
 ```
 
 `wravtex.toml` に記載するパスは、すべてプロジェクトのルートからの相対パスで指定する。
@@ -97,14 +127,16 @@ wravtex では、原稿ごとにプロファイルを作成すると、1 つの�
 
 - `dir`: 原稿ディレクトリ。プロジェクトのルートの内側を指定する。latexmk はこのディレクトリで実行され、ディレクトリ内の `.latexmkrc` が読み込まれる
 - `main`: LaTeX のルートファイル（`\documentclass` を含むファイル）。原稿ディレクトリ内のファイルを指定する
-- `out`: 中間ファイルと PDF の出力先。プロジェクトのルートの内側を指定し、`out/<プロファイル名>` とすることが推奨される。原稿ディレクトリ自体と、原稿ディレクトリを含むディレクトリは指定できないが、原稿ディレクトリ内の専用のディレクトリ（例: `dir = "."`、`out = "out"`）は指定できる。Git の管理から除外することが推奨される
+- `out`: 組版した PDF の保存先のディレクトリ。プロジェクトのルートの内側で、`.wravtex/` の外側を指定する。PDF を Git で管理するかどうかは、利用者が決める
+
+プロファイル名は、中間ファイルを格納するディレクトリ（`.wravtex/build/<プロファイル名>/`）の名前になる。そのため、`/ \ : * ? " < > |` と制御文字を含む名前、ピリオドか空白で終わる名前、Windows の予約名（`CON`、`NUL` など）は使えない。
 
 ### 原稿ディレクトリに `.latexmkrc` を作成する
 
 組版の手順は、原稿ディレクトリの `.latexmkrc` に、latexmk の通常の書き方で定義する。記述方法は [latexmk のマニュアル](https://ctan.org/pkg/latexmk)を参照のこと。wravtex で組版する場合に注意が必要な点は次のとおりである。
 
-- 出力先: wravtex は出力先を latexmk の `-outdir` で指定する。`.latexmkrc` で `$out_dir` を設定しても、wravtex の指定が優先される。エンジンや biber などのコマンドを定義する場合は、そのコマンドに `-outdir` の指定を受け渡す `%O` を含めなければならない
-- PDF の出力: `wravtex build` は、組版の結果として PDF が出力先に作成されることを前提とする。`$pdf_mode` を指定しないなどの理由で PDF が作成されない場合、wravtex はエラーで終了する
+- 中間ファイルの出力先: wravtex は中間ファイルの出力先（`.wravtex/build/<プロファイル名>/`）を latexmk の `-outdir` で指定する。`.latexmkrc` で `$out_dir` を設定しても、wravtex の指定が優先される。エンジンや biber などのコマンドを定義する場合は、そのコマンドに `-outdir` の指定を受け渡す `%O` を含めなければならない
+- PDF の出力: `wravtex build` は、組版の結果として PDF が中間ファイルの出力先に作成されることを前提とする。`$pdf_mode` を指定しないなどの理由で PDF が作成されない場合、wravtex はエラーで終了する
 - BibTeX の文献ファイル: latexmk は出力先のディレクトリで bibtex を実行し、原稿ディレクトリを文献ファイルの検索パスに加える。そのため、`\bibliography{../bibliography/refs}` のように `../` で始まるパスで文献ファイルを指定しても、bibtex はそのファイルを見つけられない。原稿ディレクトリの外の文献ファイルを参照する場合は、`\bibliography` にはファイル名だけを指定し、`.latexmkrc` で `BIBINPUTS` に絶対パスを追加すること（例: `use Cwd 'abs_path'; ensure_path('BIBINPUTS', abs_path('../bibliography'));`）
 - EPS の図版: pdfLaTeX の epstopdf が EPS を自動変換すると、変換後の PDF が原稿ディレクトリに作成される。原稿ディレクトリに生成物を残さないようにする場合は、EPS をあらかじめ PDF に変換して配置すること
 
@@ -143,19 +175,31 @@ wravtex では、原稿ごとにプロファイルを作成すると、1 つの�
 uv run wravtex build paper
 ```
 
-このコマンドを実行すると、`[profiles.paper]` に指定した原稿ディレクトリを作業ディレクトリとして latexmk が実行され、中間ファイルと PDF が `out` に出力される。出力される PDF の名前は、ルートファイルの拡張子を `.pdf` に置き換えたものになる（例: `main.pdf`）。また、`\include` で読み込むファイルの `.aux` を出力できるよう、`.tex` を含むサブディレクトリと同じ構成のディレクトリが `out` に作成される。`-o <パス>` を指定すると、PDF がそのパスにも保存される。組版に失敗した場合、`-o` で指定した保存先にある既存のファイルは変更されない。
+このコマンドを実行すると、`[profiles.paper]` に指定した原稿ディレクトリを作業ディレクトリとして latexmk が実行され、組版に成功すると PDF が `out` に保存される。PDF の名前は、ルートファイルの拡張子を `.pdf` に置き換えたものになる（例: `main.pdf`）。`-o <パス>` を指定すると、PDF は `out` ではなくそのパスに保存される。組版に失敗した場合、保存先にある既存の PDF は変更されない。
+
+中間ファイル（`.aux`、`.log`、`.bbl` など）は、プロジェクトのルートの `.wravtex/build/<プロファイル名>/` に出力され、次回の組版で再利用される。組版に失敗した場合は、エラーメッセージに表示されるこのディレクトリのログを確認する。`\include` で読み込むファイルの `.aux` を出力できるよう、このディレクトリには `.tex` を含むサブディレクトリと同じ構成のディレクトリが作成される。`.wravtex/` は wravtex が管理するディレクトリであり、中に配置される `.gitignore` によって Git の管理から除外される。
 
 `wravtex build` は、作業ディレクトリから上位へたどって最も近い `wravtex.toml` を探し、そのディレクトリをプロジェクトのルートとして扱う。プロジェクトのルートの外から実行する場合は、`--project <ディレクトリ>` で `wravtex.toml` のあるディレクトリを指定する必要がある。`--project` はサブコマンドの後に指定しなければならない（例: `uv run wravtex build --project ../paper-repo paper`）。
+
+## 生成物の削除
+
+中間ファイルを削除する場合は、プロファイル名を指定して次のコマンドを実行する。`.wravtex/build/<プロファイル名>/` だけが削除され、`out` や `-o` で保存した PDF と原稿ディレクトリは変更されない。エンジンを変更した後など、前回の中間ファイルが原因で組版に失敗する場合に用いる。
+
+```bash
+uv run wravtex clean paper
+```
+
+`--cache` を指定すると、wravtex が作成したフォントキャッシュの Docker ボリューム（[組版環境の注意](#組版環境の注意)を参照のこと）がすべて削除される。ボリュームはすべてのプロジェクトで共有されているため、この操作には `wravtex.toml` を必要としない。実行中または停止中のコンテナが使用しているボリュームは削除されず、理由が表示される。この場合、終了コードは 1 になる。
+
+```bash
+uv run wravtex clean --cache
+```
 
 ## 組版環境の注意
 
 wravtex は、ホストの TeX の設定を組版に用いない。ホストの `~/.latexmkrc`、およびホストの `TEXMFHOME`（`~/texmf` など）に配置したクラスファイルとスタイルファイルは、コンテナから参照されない。ホストに配置したクラスファイルやスタイルファイルを用いる原稿では、それらのファイルをプロジェクトのルートの内側に移すこと。
 
-LuaLaTeX では、初回の組版でフォントキャッシュが生成されるため、処理に時間がかかる。フォントキャッシュは、イメージごとの Docker ボリューム（`wravtex-texmf-` で始まる名前）に保存され、次回以降の組版で再利用される。フォントキャッシュを削除する場合は、次のコマンドでボリュームを確認し、`docker volume rm <ボリューム名>` で削除する。削除しても、次回の組版で再生成される。
-
-```bash
-docker volume ls --filter label=io.github.sakashita44.wravtex.image
-```
+LuaLaTeX では、初回の組版でフォントキャッシュが生成されるため、処理に時間がかかる。フォントキャッシュは、イメージごとの Docker ボリューム（`wravtex-texmf-` で始まる名前）に保存され、次回以降の組版で再利用される。フォントキャッシュは `wravtex clean --cache` で削除でき、次回の組版で再生成される。
 
 ## 開発環境のセットアップ
 
@@ -165,7 +209,7 @@ wravtex のリポジトリ（`https://github.com/sakashita44/wravtex`）をク�
 bash scripts/setup.sh
 ```
 
-TeX Live のコンテナで組版を実行するテストは、環境変数 `WRAVTEX_TEST_IMAGE` にイメージを指定した場合に限り実行される。CI で用いるイメージは `.github/workflows/ci.yml` で確認のこと。
+TeX Live のコンテナで組版を実行するテストは、環境変数 `WRAVTEX_TEST_IMAGE` にイメージを指定した場合に限り実行される。このテストは `wravtex clean --cache` を実行するため、ホストにある wravtex のフォントキャッシュのボリュームはすべて削除される。CI で用いるイメージは `.github/workflows/ci.yml` で確認のこと。
 
 ```bash
 WRAVTEX_TEST_IMAGE=texlive/texlive@sha256:<ダイジェスト> uv run pytest
