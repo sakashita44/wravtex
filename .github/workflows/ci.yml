@@ -37,7 +37,7 @@ jobs:
                     uv run pytest
                   fi
 
-    # TeX Live のコンテナで組版する試験。出力ファイルの所有者の確認を含むため Linux で実行する
+    # TeX Live のコンテナで組版するテスト。出力ファイルの所有者の確認を含むため Linux で実行する
     integration:
         runs-on: ubuntu-latest
         env:
