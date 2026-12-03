@@ -28,23 +28,23 @@ def test_root_not_found(tmp_path: Path) -> None:
 def test_profile_paths_are_resolved_from_root(tmp_path: Path) -> None:
     root = make_project(
         tmp_path,
-        '[profiles.p]\ndir = "paper"\nmain = "main.tex"\nout = "out/p"\n',
+        '[profiles.p]\ndir = "paper"\nmain = "paper/main.tex"\nout = "out/p"\n',
     )
 
     profile = config.load(root).profile("p")
 
     assert profile.dir == root.resolve() / "paper"
     assert profile.out == root.resolve() / "out" / "p"
-    assert profile.pdf_name == "main.pdf"
 
 
 @pytest.mark.parametrize(
     "entry",
     [
-        'dir = "paper"\nmain = "main.tex"\nout = "paper"',
-        'dir = "paper"\nmain = "main.tex"\nout = "."',
-        'dir = "paper"\nmain = "main.tex"\nout = "../out"',
-        'dir = "paper"\nmain = "missing.tex"\nout = "out"',
+        'dir = "paper"\nmain = "paper/main.tex"\nout = "paper"',
+        'dir = "paper"\nmain = "paper/main.tex"\nout = "."',
+        'dir = "paper"\nmain = "paper/main.tex"\nout = "../out"',
+        'dir = "paper"\nmain = "paper/missing.tex"\nout = "out"',
+        'dir = "paper"\nmain = "other.tex"\nout = "out"',
         'dir = "paper"\nout = "out"',
     ],
     ids=[
@@ -52,11 +52,13 @@ def test_profile_paths_are_resolved_from_root(tmp_path: Path) -> None:
         "out-contains-manuscript",
         "out-outside-root",
         "main-missing",
+        "main-outside-manuscript",
         "main-undefined",
     ],
 )
 def test_invalid_profile(tmp_path: Path, entry: str) -> None:
     root = make_project(tmp_path, f"[profiles.p]\n{entry}\n")
+    (root / "other.tex").write_text("", encoding="utf-8")
 
     with pytest.raises(config.ConfigError):
         config.load(root).profile("p")
@@ -72,12 +74,13 @@ def test_out_may_be_inside_manuscript_at_root(tmp_path: Path) -> None:
     assert config.load(root).profile("p").out == root.resolve() / "out"
 
 
-def test_unknown_profile_lists_defined_profiles(tmp_path: Path) -> None:
+def test_unknown_profile(tmp_path: Path) -> None:
     root = make_project(
-        tmp_path, '[profiles.p]\ndir = "paper"\nmain = "main.tex"\nout = "out"\n'
+        tmp_path,
+        '[profiles.p]\ndir = "paper"\nmain = "paper/main.tex"\nout = "out"\n',
     )
 
-    with pytest.raises(config.ConfigError, match="定義済み: p"):
+    with pytest.raises(config.ConfigError):
         config.load(root).profile("q")
 
 

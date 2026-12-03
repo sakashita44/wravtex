@@ -23,6 +23,11 @@ def build(config: Config, profile: Profile, output: Path | None) -> Path:
     if status:
         raise BuildError(f"latexmk が終了コード {status} で失敗しました。ログ: {log}")
     pdf = profile.out / profile.pdf_name
+    if not pdf.is_file():
+        raise BuildError(
+            f"latexmk は成功しましたが、PDF {pdf} が出力されていません。"
+            "原稿ディレクトリの .latexmkrc で $pdf_mode を指定してください"
+        )
     if output is None:
         return pdf
     replace_atomically(pdf, output)

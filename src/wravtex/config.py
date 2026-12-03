@@ -62,20 +62,29 @@ class Config:
         fields = {key: self._string(name, entry, key) for key in ("dir", "main", "out")}
 
         manuscript = self._inside_root(name, "dir", fields["dir"])
+        main = self._inside_root(name, "main", fields["main"])
         out = self._inside_root(name, "out", fields["out"])
         if not manuscript.is_dir():
             raise ConfigError(
                 f"profiles.{name}.dir のディレクトリ {manuscript} がありません"
             )
-        if not (manuscript / fields["main"]).is_file():
+        if not main.is_relative_to(manuscript):
             raise ConfigError(
-                f"profiles.{name}.main のファイル {manuscript / fields['main']} がありません"
+                f"profiles.{name}.main（{fields['main']}）には、"
+                f"profiles.{name}.dir（{fields['dir']}）の中のファイルを指定してください"
             )
+        if not main.is_file():
+            raise ConfigError(f"profiles.{name}.main のファイル {main} がありません")
         if manuscript.is_relative_to(out):
             raise ConfigError(
                 f"profiles.{name}.out には、原稿ディレクトリ {manuscript} を含まないディレクトリを指定してください"
             )
-        return Profile(name=name, dir=manuscript, main=fields["main"], out=out)
+        return Profile(
+            name=name,
+            dir=manuscript,
+            main=main.relative_to(manuscript).as_posix(),
+            out=out,
+        )
 
     def _string(self, name: str, entry: dict[str, object], key: str) -> str:
         value = entry.get(key)

@@ -21,8 +21,9 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("wravtex") / "project with space"
     shutil.copytree(FIXTURE, root)
     profiles = "".join(
-        f'[profiles."{name}"]\ndir = "{name}"\nmain = "main.tex"\nout = "out/{name}"\n\n'
-        for name in [*ENGINES, "broken"]
+        f'[profiles."{name}"]\ndir = "{name}"\nmain = "{name}/main.tex"\n'
+        f'out = "out/{name}"\n\n'
+        for name in [*ENGINES, "broken", "dvi only"]
     )
     (root / "wravtex.toml").write_text(
         f'[images]\ntexlive = "{IMAGE}"\n\n{profiles}', encoding="utf-8"
@@ -64,11 +65,18 @@ def test_output_replaces_existing_file(project: Path, tmp_path: Path) -> None:
     assert dest.read_bytes().startswith(b"%PDF")
 
 
-def test_failed_build_keeps_existing_output(project: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "profile",
+    ["broken", "dvi only"],
+    ids=["latex-error", "no-pdf-produced"],
+)
+def test_failed_build_keeps_existing_output(
+    project: Path, tmp_path: Path, profile: str
+) -> None:
     dest = tmp_path / "result.pdf"
     dest.write_bytes(b"previous")
 
-    assert main(["build", "--project", str(project), "broken", "-o", str(dest)]) != 0
+    assert main(["build", "--project", str(project), profile, "-o", str(dest)]) != 0
 
     assert dest.read_bytes() == b"previous"
     assert list(tmp_path.iterdir()) == [dest]
