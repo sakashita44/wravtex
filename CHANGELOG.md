@@ -6,4 +6,4 @@
 
 ### Added
 
-- `wravtex build <プロファイル>` で、作業ツリーの原稿を `wravtex.toml` に記録した TeX Live のイメージで組版する
+- 作業ツリーの原稿を `wravtex.toml` に記録した TeX Live のイメージで組版する `wravtex build` を追加した
