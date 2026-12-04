@@ -3,7 +3,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from wravtex import clean, config, init
+from wravtex import clean, config, init, revision
 from wravtex.build import build
 from wravtex.errors import UsageError, WravtexError
 
@@ -33,8 +33,30 @@ def _init(args: argparse.Namespace) -> int:
 
 def _build(args: argparse.Namespace) -> int:
     cfg = _load_config(args)
-    profile = cfg.profile(args.profile)
-    pdf = build(cfg, profile, args.output)
+    ref: str | None = args.ref
+    if ref is None:
+        used = [
+            option
+            for option, given in (
+                ("--current-env", args.current_env),
+                ("--main", args.main is not None),
+                ("--latexmkrc", args.latexmkrc is not None),
+                ("--keep-worktree", args.keep_worktree),
+            )
+            if given
+        ]
+        if used:
+            raise UsageError(f"{', '.join(used)} は --ref と同時に指定してください")
+        pdf = build(cfg, cfg.profile(args.profile), args.output)
+    else:
+        options = revision.Options(
+            ref=ref,
+            current_env=args.current_env,
+            main=args.main,
+            latexmkrc=args.latexmkrc,
+            keep_worktree=args.keep_worktree,
+        )
+        pdf = revision.build_ref(cfg, args.profile, options, args.output)
     print(f"出力: {pdf}")
     return 0
 
@@ -102,10 +124,31 @@ def build_parser() -> argparse.ArgumentParser:
         f"（省略時は {init.LATEST_IMAGE} のダイジェストを取得する）",
     )
 
-    build_cmd = add("build", "作業ツリーの原稿を組版して PDF を出力する", _build)
+    build_cmd = add("build", "原稿を組版して PDF を出力する", _build)
     build_cmd.add_argument("profile", help=f"{config.CONFIG_FILE} のプロファイル名")
     build_cmd.add_argument(
         "-o", "--output", type=Path, help="PDF の保存先（省略時はプロファイルの out）"
+    )
+    build_cmd.add_argument(
+        "--ref",
+        help="組版する Git の版（タグやコミット）。省略時は作業ツリーの原稿を組版する",
+    )
+    build_cmd.add_argument(
+        "--current-env",
+        action="store_true",
+        help="--ref の版を、作業ツリーのイメージと設定で近似的に組版する",
+    )
+    build_cmd.add_argument(
+        "--main",
+        help="--current-env で用いるルートファイル（プロジェクトのルートからの相対パス）",
+    )
+    build_cmd.add_argument(
+        "--latexmkrc", type=Path, help="--current-env で用いる latexmk の設定ファイル"
+    )
+    build_cmd.add_argument(
+        "--keep-worktree",
+        action="store_true",
+        help="--ref の版を展開した worktree と中間ファイルを削除せずに残す",
     )
 
     add("diff", "2 つの版の差分 PDF を出力する", _not_implemented)
