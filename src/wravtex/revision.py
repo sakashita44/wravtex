@@ -51,9 +51,9 @@ def build_ref(
         root = (tree / prefix).resolve()
         past = _load_past(root, options.ref)
         if options.current_env:
-            plan = _approximate(current, past, root, name, options)
+            plan = _plan_with_current_env(current, past, root, name, options)
         else:
-            plan = _reproduce(current, past, name, options.ref)
+            plan = _plan_from_ref(current, past, name, options.ref)
         dest = (
             output if output is not None else _default_dest(plan.profile, options.ref)
         )
@@ -78,24 +78,22 @@ def _load_past(root: Path, ref: str) -> Config | None:
         ) from None
 
 
-def _reproduce(current: Config, past: Config | None, name: str, ref: str) -> Plan:
-    hint = (
-        "現在の作業ツリーの設定で近似的に組版するには --current-env を指定してください"
-    )
+def _plan_from_ref(current: Config, past: Config | None, name: str, ref: str) -> Plan:
+    hint = "作業ツリーのイメージと設定で組版するには --current-env を指定してください"
     if past is None:
         raise ConfigError(
-            f"{ref} に {config.CONFIG_FILE} がないため、当時の環境を再現できません。{hint}"
+            f"{ref} に {config.CONFIG_FILE} がないため、そのバージョンの設定では組版できません。{hint}"
         )
     if not past.has_profile(name):
         raise ConfigError(
             f"{ref} の {config.CONFIG_FILE} にプロファイル {name} がないため、"
-            f"当時の環境を再現できません。{hint}"
+            f"そのバージョンの設定では組版できません。{hint}"
         )
     profile = replace(past.profile(name), out=_out_dir(current, past, name))
     return Plan(image=past.image("texlive"), profile=profile, latexmkrc=None)
 
 
-def _approximate(
+def _plan_with_current_env(
     current: Config, past: Config | None, root: Path, name: str, options: Options
 ) -> Plan:
     in_past = past is not None and past.has_profile(name)

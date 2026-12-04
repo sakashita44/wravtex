@@ -131,12 +131,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build_cmd.add_argument(
         "--ref",
-        help="組版する Git の版（タグやコミット）。省略時は作業ツリーの原稿を組版する",
+        help="組版する Git のバージョン（タグやコミット）。省略時は作業ツリーの原稿を組版する",
     )
     build_cmd.add_argument(
         "--current-env",
         action="store_true",
-        help="--ref の版を、作業ツリーのイメージと設定で近似的に組版する",
+        help="--ref のバージョンを作業ツリーのイメージで組版し、そのバージョンにない設定を作業ツリーから補う",
     )
     build_cmd.add_argument(
         "--main",
@@ -148,10 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     build_cmd.add_argument(
         "--keep-worktree",
         action="store_true",
-        help="--ref の版を展開した worktree と中間ファイルを削除せずに残す",
+        help="--ref のバージョンを展開した worktree と中間ファイルを削除せずに残す",
     )
 
-    add("diff", "2 つの版の差分 PDF を出力する", _not_implemented)
+    add("diff", "2 つのバージョンの差分 PDF を出力する", _not_implemented)
     clean_cmd = add("clean", "生成物を削除する", _clean)
     clean_cmd.add_argument(
         "profile", nargs="?", help="中間ファイルを削除するプロファイル名"

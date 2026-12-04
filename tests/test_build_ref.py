@@ -51,7 +51,7 @@ def repo(tmp_path: Path) -> Path:
     repo.mkdir()
     git(repo, "init", "-q")
     project = repo / "proj"
-    # v0: wravtex を導入する前の版
+    # v0: wravtex を導入する前のバージョン
     write(project, {"paper/main.tex": "v0"})
     commit(repo, "v0")
     write(
@@ -412,7 +412,7 @@ def test_latexmkrc_option_overrides_past_latexmkrc(
         == 0
     )
 
-    # 対象の版の原稿ディレクトリの .latexmkrc は読まれない
+    # 対象のバージョンの原稿ディレクトリの .latexmkrc は読まれない
     assert latexmk.calls[0].latexmkrc == ["custom"]
     lines = capsys.readouterr().out.splitlines()
     assert any(str(rc) in line and "--latexmkrc" in line for line in lines)
