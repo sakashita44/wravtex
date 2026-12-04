@@ -98,20 +98,26 @@ def build_parser() -> argparse.ArgumentParser:
         prog="wravtex",
         description="LaTeX の標準ツールを TeX Live のコンテナで実行する",
     )
-    project = argparse.ArgumentParser(add_help=False)
-    project.add_argument(
-        "--project",
-        type=Path,
-        help=f"{config.CONFIG_FILE} があるディレクトリ（省略時は作業ディレクトリから上位へ探す）",
-    )
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
-    def add(name: str, help: str, handler: Handler) -> argparse.ArgumentParser:
-        p = sub.add_parser(name, help=help, description=help, parents=[project])
+    def add(
+        name: str,
+        help: str,
+        handler: Handler,
+        project_help: str = f"{config.CONFIG_FILE} があるディレクトリ"
+        "（省略時は作業ディレクトリから上位へ探す）",
+    ) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=help, description=help)
+        p.add_argument("--project", type=Path, help=project_help)
         p.set_defaults(handler=handler)
         return p
 
-    init_cmd = add("init", "プロジェクトの雛形を出力する", _init)
+    init_cmd = add(
+        "init",
+        "プロジェクトの雛形を出力する",
+        _init,
+        project_help="雛形の出力先のディレクトリ（省略時は作業ディレクトリ）",
+    )
     init_cmd.add_argument(
         "--engine",
         choices=init.ENGINES,
