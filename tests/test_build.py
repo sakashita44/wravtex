@@ -48,7 +48,10 @@ def test_build_from_manuscript_directory(
     out = project / "out" / engine
     pdf = out / "main.pdf"
     assert pdf.read_bytes().startswith(b"%PDF")
-    assert "Knuth" in (out / "main.bbl").read_text(encoding="utf-8")
+    assert list(out.iterdir()) == [pdf]
+    build = project / ".wravtex" / "build" / engine
+    assert "Knuth" in (build / "main.bbl").read_text(encoding="utf-8")
+    assert (project / ".wravtex" / ".gitignore").read_text(encoding="utf-8") == "*\n"
     assert snapshot(manuscript) == before
     # Docker Desktop はファイル共有の層で所有者を対応付けるため、Linux でだけ検証する
     if sys.platform == "linux":
@@ -59,10 +62,13 @@ def test_build_from_manuscript_directory(
 def test_output_replaces_existing_file(project: Path, tmp_path: Path) -> None:
     dest = tmp_path / "result.pdf"
     dest.write_bytes(b"previous")
+    out = project / "out" / ENGINES[1]
+    shutil.rmtree(out, ignore_errors=True)
 
     assert main(["build", "--project", str(project), ENGINES[1], "-o", str(dest)]) == 0
 
     assert dest.read_bytes().startswith(b"%PDF")
+    assert not out.exists()
 
 
 @pytest.mark.parametrize(
@@ -80,3 +86,35 @@ def test_failed_build_keeps_existing_output(
 
     assert dest.read_bytes() == b"previous"
     assert list(tmp_path.iterdir()) == [dest]
+
+
+@pytest.mark.parametrize(
+    "profile",
+    ["broken", "dvi only"],
+    ids=["latex-error", "no-pdf-produced"],
+)
+def test_failed_build_keeps_existing_pdf_in_out(project: Path, profile: str) -> None:
+    out = project / "out" / profile
+    out.mkdir(parents=True, exist_ok=True)
+    pdf = out / "main.pdf"
+    pdf.write_bytes(b"previous")
+
+    assert main(["build", "--project", str(project), profile]) != 0
+
+    assert pdf.read_bytes() == b"previous"
+    assert list(out.iterdir()) == [pdf]
+
+
+def test_failed_build_ignores_pdf_of_previous_build(project: Path) -> None:
+    # 前回の組版が成功した後に原稿が壊れた状態を再現する
+    build = project / ".wravtex" / "build" / "broken"
+    build.mkdir(parents=True, exist_ok=True)
+    (build / "main.pdf").write_bytes(b"%PDF stale")
+    out = project / "out" / "broken"
+    out.mkdir(parents=True, exist_ok=True)
+    pdf = out / "main.pdf"
+    pdf.write_bytes(b"previous")
+
+    assert main(["build", "--project", str(project), "broken"]) != 0
+
+    assert pdf.read_bytes() == b"previous"

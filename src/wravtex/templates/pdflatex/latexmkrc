@@ -1,0 +1,4 @@
+# 1: pdflatex で PDF を直接出力する
+$pdf_mode = 1;
+# %O は、wravtex が指定する -outdir などのオプションを受け渡すために必要
+$pdflatex = 'pdflatex -interaction=nonstopmode -halt-on-error -file-line-error %O %S';

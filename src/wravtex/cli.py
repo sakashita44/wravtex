@@ -3,9 +3,9 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from wravtex import config
+from wravtex import clean, config, init
 from wravtex.build import build
-from wravtex.errors import WravtexError
+from wravtex.errors import UsageError, WravtexError
 
 Handler = Callable[[argparse.Namespace], int]
 
@@ -16,12 +16,55 @@ def _load_config(args: argparse.Namespace) -> config.Config:
     return config.load(root)
 
 
+def _init(args: argparse.Namespace) -> int:
+    project: Path | None = args.project
+    target = (project if project is not None else Path.cwd()).resolve()
+    result = init.init(target, args.engine, args.image)
+    for path in result.written:
+        print(f"作成: {path}")
+    if result.missing_gitattributes:
+        lines = "\n".join(f"  {line}" for line in result.missing_gitattributes)
+        print(
+            f"{target / init.GITATTRIBUTES} はすでにあるため変更していません。"
+            f"次の行を追記することを推奨します:\n{lines}"
+        )
+    return 0
+
+
 def _build(args: argparse.Namespace) -> int:
     cfg = _load_config(args)
     profile = cfg.profile(args.profile)
     pdf = build(cfg, profile, args.output)
     print(f"出力: {pdf}")
     return 0
+
+
+def _clean(args: argparse.Namespace) -> int:
+    if args.profile is None and not args.cache:
+        raise UsageError(
+            "clean にはプロファイル名と --cache の少なくとも一方を指定してください"
+        )
+    status = 0
+    if args.profile is not None:
+        directory = _load_config(args).build_dir(args.profile)
+        if clean.remove_build_dir(directory):
+            print(f"削除: {directory}")
+        else:
+            print(f"{directory} はありません")
+    if args.cache:
+        removed, failed = clean.remove_cache_volumes()
+        for name in removed:
+            print(f"削除: Docker ボリューム {name}")
+        for name, reason in failed.items():
+            print(
+                f"wravtex: error: Docker ボリューム {name} を削除できません: {reason}",
+                file=sys.stderr,
+            )
+        if not removed and not failed:
+            print("削除する Docker ボリュームはありません")
+        if failed:
+            status = 1
+    return status
 
 
 def _not_implemented(args: argparse.Namespace) -> int:
@@ -46,14 +89,35 @@ def build_parser() -> argparse.ArgumentParser:
         p.set_defaults(handler=handler)
         return p
 
-    add("init", "プロジェクトの雛形を出力する", _not_implemented)
+    init_cmd = add("init", "プロジェクトの雛形を出力する", _init)
+    init_cmd.add_argument(
+        "--engine",
+        choices=init.ENGINES,
+        default=init.DEFAULT_ENGINE,
+        help=f"サンプル原稿の組版に用いるエンジン（既定: {init.DEFAULT_ENGINE}）",
+    )
+    init_cmd.add_argument(
+        "--image",
+        help="TeX Live のイメージをダイジェストで固定した参照"
+        f"（省略時は {init.LATEST_IMAGE} のダイジェストを取得する）",
+    )
 
     build_cmd = add("build", "作業ツリーの原稿を組版して PDF を出力する", _build)
     build_cmd.add_argument("profile", help=f"{config.CONFIG_FILE} のプロファイル名")
-    build_cmd.add_argument("-o", "--output", type=Path, help="PDF の保存先")
+    build_cmd.add_argument(
+        "-o", "--output", type=Path, help="PDF の保存先（省略時はプロファイルの out）"
+    )
 
     add("diff", "2 つの版の差分 PDF を出力する", _not_implemented)
-    add("clean", "生成物を削除する", _not_implemented)
+    clean_cmd = add("clean", "生成物を削除する", _clean)
+    clean_cmd.add_argument(
+        "profile", nargs="?", help="中間ファイルを削除するプロファイル名"
+    )
+    clean_cmd.add_argument(
+        "--cache",
+        action="store_true",
+        help="wravtex が作成したフォントキャッシュの Docker ボリュームを削除する",
+    )
     add("docx", "原稿を Word 形式に変換する", _not_implemented)
     return parser
 

@@ -1,0 +1,7 @@
+# 3: $latex で DVI を出力し、$dvipdf で PDF に変換する
+$pdf_mode = 3;
+# %O は、wravtex が指定する -outdir などのオプションを受け渡すために必要
+$latex = 'uplatex -interaction=nonstopmode -halt-on-error -file-line-error %O %S';
+$bibtex = 'upbibtex %O %B';
+# latexmk の既定の $dvipdf は dvipdf（Ghostscript）であり、upLaTeX の DVI の変換には dvipdfmx を用いる
+$dvipdf = 'dvipdfmx %O -o %D %S';

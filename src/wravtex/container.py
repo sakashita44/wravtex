@@ -48,6 +48,48 @@ def _docker(*args: str, quiet: bool = False) -> int:
         ) from None
 
 
+def _docker_output(*args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["docker", *args], capture_output=True, text=True, encoding="utf-8"
+        )
+    except FileNotFoundError:
+        raise ContainerError(
+            "docker コマンドが見つかりません。Docker を導入してください"
+        ) from None
+
+
+def resolve_digest(reference: str) -> str:
+    # イメージを取得せずに、レジストリからマルチアーキテクチャのインデックスの
+    # ダイジェストを得るため、docker pull ではなく buildx imagetools inspect を用いる
+    result = _docker_output(
+        "buildx", "imagetools", "inspect", reference, "--format", "{{.Manifest.Digest}}"
+    )
+    digest = result.stdout.strip()
+    if result.returncode != 0 or not digest.startswith("sha256:"):
+        detail = result.stderr.strip() or digest
+        raise ContainerError(f"{reference} のダイジェストを取得できません: {detail}")
+    return digest
+
+
+def cache_volumes() -> list[str]:
+    result = _docker_output(
+        "volume", "ls", "--quiet", "--filter", f"label={CACHE_LABEL}"
+    )
+    if result.returncode != 0:
+        raise ContainerError(
+            f"Docker ボリュームの一覧を取得できません: {result.stderr.strip()}"
+        )
+    return result.stdout.split()
+
+
+def remove_volume(name: str) -> str | None:
+    result = _docker_output("volume", "rm", name)
+    if result.returncode != 0:
+        return result.stderr.strip() or f"終了コード {result.returncode}"
+    return None
+
+
 def ensure_cache_volume(image: str) -> str:
     name = cache_volume_name(image)
     if _docker("volume", "inspect", name, quiet=True) == 0:

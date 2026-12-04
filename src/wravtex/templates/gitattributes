@@ -1,0 +1,7 @@
+*.tex text eol=lf
+*.bib text eol=lf
+*.cls text eol=lf
+*.sty text eol=lf
+*.bst text eol=lf
+.latexmkrc text eol=lf
+wravtex.toml text eol=lf
