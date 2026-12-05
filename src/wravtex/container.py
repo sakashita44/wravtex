@@ -38,6 +38,8 @@ def cache_volume_name(image: str) -> str:
 
 def _docker(*args: str, quiet: bool = False) -> int:
     output = subprocess.DEVNULL if quiet else None
+    # docker の出力はバッファを介さずに書き込まれるため、直前の print が後に出ないようにする
+    sys.stdout.flush()
     try:
         return subprocess.run(
             ["docker", *args], stdout=output, stderr=output

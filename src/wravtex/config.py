@@ -2,7 +2,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import NamedTuple, cast
 
 from wravtex import state
 from wravtex.errors import WravtexError
@@ -22,6 +22,11 @@ class ConfigError(WravtexError):
 
 def is_pinned_image(value: str) -> bool:
     return _PINNED_IMAGE.match(value) is not None
+
+
+class Setting(NamedTuple):
+    value: str
+    label: str
 
 
 @dataclass(frozen=True)
@@ -56,6 +61,9 @@ class Config:
             )
         return value
 
+    def has_profile(self, name: str) -> bool:
+        return name in self._profiles()
+
     def build_dir(self, name: str) -> Path:
         profiles = self._profiles()
         if name not in profiles:
@@ -63,12 +71,7 @@ class Config:
             raise ConfigError(
                 f"{self.path} にプロファイル {name} がありません。定義済み: {defined}"
             )
-        if not _PROFILE_NAME.match(name) or _WINDOWS_RESERVED.match(name):
-            raise ConfigError(
-                f"{self.path} のプロファイル名 {name!r} はディレクトリ名に使えません。"
-                '/ \\ : * ? " < > | と制御文字を含めず、末尾をピリオドと空白以外にし、'
-                "Windows の予約名（CON、NUL など）を避けてください"
-            )
+        validate_profile_name(name, self.path)
         return state.build_dir(self.root, name)
 
     def _profiles(self) -> dict[str, object]:
@@ -77,41 +80,30 @@ class Config:
             raise ConfigError(f"{self.path} の profiles はテーブルで定義してください")
         return profiles
 
-    def profile(self, name: str) -> Profile:
-        build = self.build_dir(name)
+    def settings(self, name: str) -> dict[str, Setting]:
+        self.build_dir(name)
         entry = _table(self._profiles()[name])
         if entry is None:
             raise ConfigError(
                 f"{self.path} の profiles.{name} はテーブルで定義してください"
             )
-        fields = {key: self._string(name, entry, key) for key in ("dir", "main", "out")}
+        return {
+            key: Setting(self._string(name, entry, key), f"profiles.{name}.{key}")
+            for key in ("dir", "main", "out")
+        }
 
-        manuscript = self._inside_root(name, "dir", fields["dir"])
-        main = self._inside_root(name, "main", fields["main"])
-        out = self._inside_root(name, "out", fields["out"])
-        if not manuscript.is_dir():
-            raise ConfigError(
-                f"profiles.{name}.dir のディレクトリ {manuscript} がありません"
-            )
-        if not main.is_relative_to(manuscript):
-            raise ConfigError(
-                f"profiles.{name}.main（{fields['main']}）には、"
-                f"profiles.{name}.dir（{fields['dir']}）の中のファイルを指定してください"
-            )
-        if not main.is_file():
-            raise ConfigError(f"profiles.{name}.main のファイル {main} がありません")
-        reserved = state.state_dir(self.root)
-        for key, path in (("dir", manuscript), ("out", out)):
-            if path.is_relative_to(reserved):
-                raise ConfigError(
-                    f"profiles.{name}.{key} には、wravtex が管理する {reserved} の外側を指定してください"
-                )
+    def out_dir(self, name: str) -> Path:
+        return resolve_out(self.root, self.settings(name)["out"])
+
+    def profile(self, name: str) -> Profile:
+        fields = self.settings(name)
+        manuscript, main = resolve_manuscript(self.root, fields["dir"], fields["main"])
         return Profile(
             name=name,
             dir=manuscript,
-            main=main.relative_to(manuscript).as_posix(),
-            out=out,
-            build=build,
+            main=main,
+            out=resolve_out(self.root, fields["out"]),
+            build=self.build_dir(name),
         )
 
     def _string(self, name: str, entry: dict[str, object], key: str) -> str:
@@ -122,13 +114,53 @@ class Config:
             )
         return value
 
-    def _inside_root(self, name: str, key: str, value: str) -> Path:
-        path = (self.root / value).resolve()
-        if not path.is_relative_to(self.root):
-            raise ConfigError(
-                f"profiles.{name}.{key} には、プロジェクトのルート {self.root} の内側を指定してください"
-            )
-        return path
+
+def validate_profile_name(name: str, source: Path) -> None:
+    if not _PROFILE_NAME.match(name) or _WINDOWS_RESERVED.match(name):
+        raise ConfigError(
+            f"{source} のプロファイル名 {name!r} はディレクトリ名に使えません。"
+            '/ \\ : * ? " < > | と制御文字を含めず、末尾をピリオドと空白以外にし、'
+            "Windows の予約名（CON、NUL など）を避けてください"
+        )
+
+
+def _inside_root(root: Path, setting: Setting) -> Path:
+    path = (root / setting.value).resolve()
+    if not path.is_relative_to(root):
+        raise ConfigError(
+            f"{setting.label} には、プロジェクトのルート {root} の内側を指定してください"
+        )
+    return path
+
+
+def _outside_state_dir(root: Path, setting: Setting, path: Path) -> None:
+    reserved = state.state_dir(root)
+    if path.is_relative_to(reserved):
+        raise ConfigError(
+            f"{setting.label} には、wravtex が管理する {reserved} の外側を指定してください"
+        )
+
+
+def resolve_manuscript(root: Path, dir: Setting, main: Setting) -> tuple[Path, str]:
+    manuscript = _inside_root(root, dir)
+    main_path = _inside_root(root, main)
+    if not manuscript.is_dir():
+        raise ConfigError(f"{dir.label} のディレクトリ {manuscript} がありません")
+    if not main_path.is_relative_to(manuscript):
+        raise ConfigError(
+            f"{main.label}（{main.value}）には、"
+            f"{dir.label}（{dir.value}）の中のファイルを指定してください"
+        )
+    if not main_path.is_file():
+        raise ConfigError(f"{main.label} のファイル {main_path} がありません")
+    _outside_state_dir(root, dir, manuscript)
+    return manuscript, main_path.relative_to(manuscript).as_posix()
+
+
+def resolve_out(root: Path, out: Setting) -> Path:
+    path = _inside_root(root, out)
+    _outside_state_dir(root, out, path)
+    return path
 
 
 def _table(value: object) -> dict[str, object] | None:
